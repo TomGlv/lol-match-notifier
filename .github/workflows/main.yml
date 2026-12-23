@@ -1,36 +1,41 @@
 name: DPM-Plus
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    # Off the round minutes, when GitHub drops the most scheduled runs
+    - cron: '3-59/10 * * * *'
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: notifier
 
 jobs:
   check-match:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - run: pip install -q requests
 
-      - name: Install Dependencies
-        run: pip install requests
-
-      - name: Run Tracker
+      - name: Run tracker
         env:
           RIOT_KEY: ${{ secrets.RIOT_KEY }}
           WEBHOOK: ${{ secrets.WEBHOOK }}
         run: python OPGG_.py
 
-      - name: Save Last Match ID
+      - name: Save state
+        if: always()
         run: |
-          git config --global user.name "GitHub Action"
-          git config --global user.email "action@github.com"
-          git add last_match.txt
-          git commit -m "Update last match ID" || exit 0
+          [ -f state.json ] || exit 0
+          git config user.name "GitHub Action"
+          git config user.email "action@github.com"
+          git add state.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Update state"
+          git pull --rebase
           git push
